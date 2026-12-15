@@ -117,11 +117,7 @@ impl World for TypstWorld {
         }
 
         let rel_path_str = id.vpath().get_without_slash();
-        let file_path = if let Some(ref base) = self.source_dir {
-            base.join(rel_path_str)
-        } else {
-            PathBuf::from(rel_path_str)
-        };
+        let file_path = crate::converter::resolve_local_path(self.source_dir.as_deref(), rel_path_str);
 
         if file_path.exists() {
             fs::read(&file_path)
@@ -638,5 +634,23 @@ mod tests {
         let world = TypstWorld::new(typst_markup, None).expect("World init failed");
         let warned = typst::compile::<PagedDocument>(&world);
         assert!(warned.output.is_ok(), "Table compilation failed: {:?}", warned.output.err());
+    }
+
+    #[test]
+    fn test_typst_percent_encoded_image_path() {
+        let tmp_dir = std::env::temp_dir().join(format!("md2docx_typst_img_{}", std::process::id()));
+        let photo_dir = tmp_dir.join("photo");
+        fs::create_dir_all(&photo_dir).unwrap();
+        let img_path = photo_dir.join("File 8.png");
+        let img = image::RgbImage::from_pixel(16, 16, image::Rgb([50, 100, 150]));
+        img.save(&img_path).unwrap();
+
+        let md = "# Звіт\n\n![Схема](photo/File%208.png)\n";
+        let out_pdf = tmp_dir.join("out.pdf");
+        let res = convert_markdown_to_pdf_typst(md, &out_pdf, Some(&tmp_dir), false);
+        assert!(res.is_ok(), "Typst failed on percent-encoded image path: {:?}", res.err());
+        assert!(out_pdf.exists());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 }

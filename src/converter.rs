@@ -196,11 +196,7 @@ pub fn convert_markdown_to_docx(
             Event::End(TagEnd::Image) => {
                 in_image = false;
                 if !image_url.is_empty() {
-                    let img_path = if let Some(dir) = source_dir {
-                        dir.join(&image_url)
-                    } else {
-                        std::path::PathBuf::from(&image_url)
-                    };
+                    let img_path = resolve_local_path(source_dir, &image_url);
                     if img_path.exists() {
                         if let Ok(bytes) = std::fs::read(&img_path) {
                             if let Ok(dyn_img) = image::load_from_memory(&bytes) {
@@ -391,6 +387,48 @@ pub fn convert_markdown_to_docx(
     }
 
     Ok(stats)
+}
+
+pub fn decode_percent_path(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            ) {
+                out.push(((hi << 4) | lo) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| input.to_string())
+}
+
+pub fn resolve_local_path(base_dir: Option<&Path>, rel: &str) -> std::path::PathBuf {
+    let raw_path = match base_dir {
+        Some(dir) => dir.join(rel),
+        None => std::path::PathBuf::from(rel),
+    };
+    if raw_path.exists() {
+        return raw_path;
+    }
+    let decoded = decode_percent_path(rel);
+    if decoded != rel {
+        let decoded_path = match base_dir {
+            Some(dir) => dir.join(&decoded),
+            None => std::path::PathBuf::from(&decoded),
+        };
+        if decoded_path.exists() {
+            return decoded_path;
+        }
+    }
+    raw_path
 }
 
 fn inject_tbl_header(document_xml: Vec<u8>) -> Vec<u8> {
@@ -647,6 +685,26 @@ mod tests {
         let doc_xml = String::from_utf8(xml_out.stdout).unwrap();
         assert_eq!(doc_xml.matches("w:cantSplit").count(), 31, "All 31 table rows must have w:cantSplit");
         assert_eq!(doc_xml.matches("w:tblHeader").count(), 1, "Only the header row must have w:tblHeader");
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_decode_percent_path_and_resolve_image() {
+        assert_eq!(decode_percent_path("photo/File%208.jpeg"), "photo/File 8.jpeg");
+        assert_eq!(
+            decode_percent_path("photo/%D0%A4%D0%BE%D1%82%D0%BE%201.png"),
+            "photo/Фото 1.png"
+        );
+
+        let tmp_dir = std::env::temp_dir().join(format!("md2docx_pct_test_{}", std::process::id()));
+        let photo_dir = tmp_dir.join("photo");
+        fs::create_dir_all(&photo_dir).unwrap();
+        let real_file = photo_dir.join("File 8.png");
+        fs::write(&real_file, b"fake").unwrap();
+
+        let resolved = resolve_local_path(Some(&tmp_dir), "photo/File%208.png");
+        assert_eq!(resolved, real_file);
 
         let _ = fs::remove_dir_all(&tmp_dir);
     }

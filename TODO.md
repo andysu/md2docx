@@ -67,9 +67,15 @@
   - Перевірка: `./build_all.sh --help`, `./build_all.sh all` (`dist/md2docx-macos-x86_64`, `dist/SHA256SUMS.txt`), `./dist/md2docx-macos-x86_64 --help`.
 
 ## Завдання 17: Percent-декодування локальних шляхів зображень у Rust (`%20` тощо)
-- [ ] 17.1. Додати percent-декодування шляхів зображень у `src/converter.rs` та `src/typst_backend.rs`, покрити тестами та перезібрати бінарник
+- [x] 17.1. Додати percent-декодування шляхів зображень у `src/converter.rs` та `src/typst_backend.rs`, покрити тестами та перезібрати бінарник
   - Погоджено: 2026-12-15
   - План: (1) Додати спільний хелпер `decode_percent_path`; (2) Застосувати fallback на декодований шлях у `TypstWorld::file` та `converter.rs`; (3) Додати unit-тести, прогнати `cargo test`, перезібрати `./build_all.sh macos` і перевірити `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf`.
+  - Перевірка: `cargo test` (11 passed, 0 failed), `./build_all.sh macos`, конвертація `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf` (DOCX 8,5M, PDF 986K).
+
+## Завдання 18: Рендеринг діаграм Mermaid у Typst PDF (`src/typst_backend.rs`)
+- [ ] 18.1. Підключити `crate::mermaid::render_mermaid` у `src/typst_backend.rs` через віртуальну мапу зображень `TypstWorld`, додати тест і перезібрати
+  - Погоджено: 2026-12-16
+  - План: (1) У `markdown_to_typst` при `code_lang == "mermaid"` викликати `mermaid::render_mermaid` і зберігати PNG у `HashMap<String, Vec<u8>>`; (2) У `TypstWorld::file` віддавати байти з мапи; (3) Додати тест, прогнати `cargo test`, перезібрати `./build_all.sh macos` і перевірити `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf`.
 
 ## Завдання 8: Нативна автономна генерація PDF у Rust CLI (md2docx)
 - [x] 8.1. Підключення genpdf та image до Cargo.toml
