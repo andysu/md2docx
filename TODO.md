@@ -73,9 +73,13 @@
   - Перевірка: `cargo test` (11 passed, 0 failed), `./build_all.sh macos`, конвертація `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf` (DOCX 8,5M, PDF 986K).
 
 ## Завдання 18: Рендеринг діаграм Mermaid у Typst PDF (`src/typst_backend.rs`)
-- [ ] 18.1. Підключити `crate::mermaid::render_mermaid` у `src/typst_backend.rs` через віртуальну мапу зображень `TypstWorld`, додати тест і перезібрати
+- [x] 18.1. Підключити `crate::mermaid::render_mermaid` у `src/typst_backend.rs` через віртуальну мапу зображень `TypstWorld`, додати тест і перезібрати
   - Погоджено: 2026-12-16
   - План: (1) У `markdown_to_typst` при `code_lang == "mermaid"` викликати `mermaid::render_mermaid` і зберігати PNG у `HashMap<String, Vec<u8>>`; (2) У `TypstWorld::file` віддавати байти з мапи; (3) Додати тест, прогнати `cargo test`, перезібрати `./build_all.sh macos` і перевірити `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf`.
+  - Перевірка: `cargo test` (12 passed, 0 failed), `./build_all.sh macos`, конвертація `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf` (18 стор., 4 Mermaid + 6 фото).
+- [ ] 18.2. Адаптивне масштабування високих Mermaid-діаграм і зображень під висоту сторінки A4 (`height: 235mm, fit: "contain"`)
+  - Погоджено: 2026-12-16
+  - План: (1) За пропорціями `(w, h)` обирати `height: 235mm, fit: "contain"` для високих зображень (`h * 178 > w * 235`) і `width: 100%` для решти; (2) Додати тест, прогнати `cargo test`, перезібрати `./build_all.sh macos` і перевірити `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf`.
 
 ## Завдання 8: Нативна автономна генерація PDF у Rust CLI (md2docx)
 - [x] 8.1. Підключення genpdf та image до Cargo.toml

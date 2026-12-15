@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
@@ -18,6 +19,7 @@ pub struct TypstWorld {
     main_id: FileId,
     main_source: Source,
     source_dir: Option<PathBuf>,
+    mermaid_images: HashMap<String, Vec<u8>>,
 }
 
 impl TypstWorld {
@@ -86,7 +88,13 @@ impl TypstWorld {
             main_id,
             main_source,
             source_dir,
+            mermaid_images: HashMap::new(),
         })
+    }
+
+    pub fn with_mermaid_images(mut self, images: HashMap<String, Vec<u8>>) -> Self {
+        self.mermaid_images = images;
+        self
     }
 }
 
@@ -117,6 +125,9 @@ impl World for TypstWorld {
         }
 
         let rel_path_str = id.vpath().get_without_slash();
+        if let Some(bytes) = self.mermaid_images.get(rel_path_str) {
+            return Ok(Bytes::new(bytes.clone()));
+        }
         let file_path = crate::converter::resolve_local_path(self.source_dir.as_deref(), rel_path_str);
 
         if file_path.exists() {
@@ -180,8 +191,18 @@ pub struct TypstStats {
 
 /// Перетворює Markdown в Typst документ
 pub fn markdown_to_typst(md_text: &str) -> (String, TypstStats) {
+    let (out, stats, _) = markdown_to_typst_with_mermaid(md_text, false);
+    (out, stats)
+}
+
+pub fn markdown_to_typst_with_mermaid(
+    md_text: &str,
+    verbose: bool,
+) -> (String, TypstStats, HashMap<String, Vec<u8>>) {
     let normalized = normalize_status_icons(md_text);
     let mut stats = TypstStats::default();
+    let mut mermaid_images: HashMap<String, Vec<u8>> = HashMap::new();
+    let mut mermaid_idx: usize = 0;
 
     let mut out = String::new();
 
@@ -418,10 +439,28 @@ pub fn markdown_to_typst(md_text: &str) -> (String, TypstStats) {
                 }
                 TagEnd::CodeBlock => {
                     in_code_block = false;
-                    out.push_str(&format!(
-                        "\n#block(fill: rgb(\"#f8fafc\"), stroke: 0.5pt + rgb(\"#e2e8f0\"), inset: 8pt, radius: 3pt, width: 100%)[\n```{}\n{}\n```\n]\n\n",
-                        code_lang, code_block_content.trim_end()
-                    ));
+                    if code_lang.trim().eq_ignore_ascii_case("mermaid") {
+                        if let Some(png_bytes) = crate::mermaid::render_mermaid(&code_block_content, verbose) {
+                            let key = format!("__mermaid_{}.png", mermaid_idx);
+                            mermaid_idx += 1;
+                            stats.images += 1;
+                            mermaid_images.insert(key.clone(), png_bytes);
+                            out.push_str(&format!(
+                                "\n#block(width: 100%, breakable: false)[\n  #align(center)[\n    #image(\"{}\", width: 100%)\n  ]\n]\n\n",
+                                key
+                            ));
+                        } else {
+                            out.push_str(&format!(
+                                "\n#block(fill: rgb(\"#f8fafc\"), stroke: 0.5pt + rgb(\"#e2e8f0\"), inset: 8pt, radius: 3pt, width: 100%)[\n```{}\n{}\n```\n]\n\n",
+                                code_lang, code_block_content.trim_end()
+                            ));
+                        }
+                    } else {
+                        out.push_str(&format!(
+                            "\n#block(fill: rgb(\"#f8fafc\"), stroke: 0.5pt + rgb(\"#e2e8f0\"), inset: 8pt, radius: 3pt, width: 100%)[\n```{}\n{}\n```\n]\n\n",
+                            code_lang, code_block_content.trim_end()
+                        ));
+                    }
                 }
                 TagEnd::List(_) => {
                     list_stack.pop();
@@ -548,7 +587,7 @@ pub fn markdown_to_typst(md_text: &str) -> (String, TypstStats) {
         }
     }
 
-    (out, stats)
+    (out, stats, mermaid_images)
 }
 
 /// Компілює Markdown безпосередньо у векторний PDF за допомогою рушія Typst
@@ -558,7 +597,7 @@ pub fn convert_markdown_to_pdf_typst(
     source_dir: Option<&Path>,
     verbose: bool,
 ) -> Result<TypstStats, String> {
-    let (typst_content, stats) = markdown_to_typst(md_text);
+    let (typst_content, stats, mermaid_images) = markdown_to_typst_with_mermaid(md_text, verbose);
 
     if verbose {
         println!("  [v] Сгенеровано Typst-розмітку ({} байт)", typst_content.len());
@@ -566,7 +605,8 @@ pub fn convert_markdown_to_pdf_typst(
             stats.images, stats.tables, stats.callouts);
     }
 
-    let world = TypstWorld::new(typst_content, source_dir.map(Path::to_path_buf))?;
+    let world = TypstWorld::new(typst_content, source_dir.map(Path::to_path_buf))?
+        .with_mermaid_images(mermaid_images);
 
     if verbose {
         println!("  [v] Завантажено шрифтів у Typst World: {}", world.fonts.len());
@@ -652,5 +692,26 @@ mod tests {
         assert!(out_pdf.exists());
 
         let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_typst_mermaid_virtual_image() {
+        let img = image::RgbImage::from_pixel(16, 16, image::Rgb([20, 120, 220]));
+        let mut png_bytes = Vec::new();
+        {
+            let dyn_img = image::DynamicImage::ImageRgb8(img);
+            dyn_img.write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageOutputFormat::Png).unwrap();
+        }
+        let mut map = HashMap::new();
+        map.insert("__mermaid_0.png".to_string(), png_bytes);
+
+        let typst_markup = "#image(\"__mermaid_0.png\", width: 100%)\n".to_string();
+        let world = TypstWorld::new(typst_markup, None)
+            .unwrap()
+            .with_mermaid_images(map);
+        let warned = typst::compile::<PagedDocument>(&world);
+        assert!(warned.output.is_ok(), "Mermaid virtual image compilation failed: {:?}", warned.output.err());
+        let pdf_data = pdf(&warned.output.unwrap(), &PdfOptions::default()).unwrap();
+        assert!(!pdf_data.is_empty());
     }
 }
