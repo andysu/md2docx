@@ -60,6 +60,11 @@
   - План: (1) Додати `.venv/` до `.gitignore`; (2) Створити `setup_py.sh` (`python3 -m venv --clear .venv`, `pip install -r requirements.txt`, `--help`, `unittest`); (3) Запустити `./setup_py.sh` і переконатися, що всі 4 тести проходять; (4) Оновити `README.md` і `TODO.md`, commit + push.
   - Перевірка: `./setup_py.sh`, `.venv/bin/python -m unittest discover -s tests -v` (4 passed, 0 skipped, 0 failed).
 
+## Завдання 16: Кросплатформний скрипт збірки Rust (`build_all.sh`)
+- [ ] 16.1. Додати `dist/` у `.gitignore`, створити `build_all.sh` для Windows / Linux / macOS із генерацією `dist/SHA256SUMS.txt` та оновити `README.md`
+  - Погоджено: 2026-12-15
+  - План: (1) Додати `dist/` до `.gitignore`; (2) Створити `build_all.sh` (`macos`, `linux`, `windows`, `all`, `--help`, `SHA256SUMS.txt`, опціональний UPX); (3) Перевірити `./build_all.sh --help` та `./build_all.sh macos`; (4) Оновити `README.md` і `TODO.md`, commit + push.
+
 ## Завдання 8: Нативна автономна генерація PDF у Rust CLI (md2docx)
 - [x] 8.1. Підключення genpdf та image до Cargo.toml
 - [x] 8.2. Розробка модуля `src/pdf_converter.rs` (формат A4, поля, підтримка шрифтів, мапінг Markdown: заголовки, абзаци, таблиці, зображення, кодові блоки)
