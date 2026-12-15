@@ -434,12 +434,22 @@ mod tests {
 
     #[test]
     fn test_image_events() {
+        let tmp_dir = std::env::temp_dir().join(format!("md2docx_pdf_img_test_{}", std::process::id()));
+        let charts_dir = tmp_dir.join("charts");
+        std::fs::create_dir_all(&charts_dir).unwrap();
+        let img_path = charts_dir.join("daily_generation_timeline.png");
+        let img = image::RgbImage::from_pixel(16, 16, image::Rgb([100, 150, 200]));
+        img.save(&img_path).unwrap();
+
         let md = "# Тест\n\n![Щоденна динаміка](charts/daily_generation_timeline.png)\n";
-        let out_pdf = std::env::temp_dir().join("test_img_render.pdf");
-        let source_dir = Path::new("/home/andy/garb/analyse/teplomerezha");
-        let res = convert_markdown_to_pdf(md, &out_pdf, Some(source_dir), true);
-        assert!(res.is_ok(), "Не вдалося сконвертувати PDF з графіком: {:?}", res);
-        assert!(out_pdf.exists());
-        let _ = std::fs::remove_file(&out_pdf);
+        let out_pdf = tmp_dir.join("test_img_render.pdf");
+        let res = convert_markdown_to_pdf(md, &out_pdf, Some(&tmp_dir), true);
+        if find_font_family().is_ok() {
+            assert!(res.is_ok(), "Не вдалося сконвертувати PDF з графіком: {:?}", res);
+            assert!(out_pdf.exists());
+        } else {
+            assert!(res.is_err());
+        }
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

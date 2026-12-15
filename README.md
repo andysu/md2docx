@@ -78,6 +78,16 @@ md2docx document.md -o output.docx --reference-doc template.docx
 md2docx document.md --check
 ```
 
+## Тестування
+
+```bash
+# Rust unit-тести
+cargo test
+
+# Python тести (для повного прогону потрібні залежності з requirements.txt)
+python3 -m unittest discover -s tests -v
+```
+
 ## Ліцензія
 
 MIT

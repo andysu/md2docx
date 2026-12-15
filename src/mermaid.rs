@@ -126,3 +126,26 @@ pub fn render_mermaid(code: &str, verbose: bool) -> Option<Vec<u8>> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sanitize_mermaid() {
+        let src = "graph TD%% comment\n  A-->B";
+        let cleaned = sanitize_mermaid(src);
+        assert_eq!(cleaned, "graph TD\n%% comment\n  A-->B");
+
+        let git_src = "gitGraph\n  options\n  {\n    \"nodeSpacing\": 50\n  }\n  end\n  commit\n  checkout master";
+        let git_cleaned = sanitize_mermaid(git_src);
+        assert!(!git_cleaned.contains("options"));
+        assert!(git_cleaned.contains("checkout main"));
+    }
+
+    #[test]
+    fn test_get_cache_dir_non_empty() {
+        let dir = get_cache_dir();
+        assert!(dir.ends_with("mermaid") || dir.ends_with("md2docx_mermaid_cache"));
+    }
+}

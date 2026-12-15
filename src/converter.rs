@@ -546,3 +546,39 @@ fn render_blockquote(
         *doc = doc.clone().add_paragraph(p);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_convert_markdown_to_docx_basic_and_reference_doc() {
+        let tmp_dir = std::env::temp_dir().join(format!("md2docx_conv_test_{}", std::process::id()));
+        fs::create_dir_all(&tmp_dir).unwrap();
+
+        let ref_path = tmp_dir.join("ref.docx");
+        let ref_doc = Docx::new().add_paragraph(Paragraph::new().add_run(Run::new().add_text("TEMPLATE_PLACEHOLDER")));
+        let ref_file = fs::File::create(&ref_path).unwrap();
+        ref_doc.build().pack(ref_file).unwrap();
+
+        let md = "# Заголовок\n\nЗвичайний абзац.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n> [!NOTE]\n> Важлива примітка\n\n```rust\nfn main() {}\n```\n";
+        let out_path = tmp_dir.join("out.docx");
+        let stats = convert_markdown_to_docx(md, &out_path, Some(&tmp_dir), Some(&ref_path), false).unwrap();
+
+        assert_eq!(stats.headings, 1);
+        assert_eq!(stats.tables, 1);
+        assert_eq!(stats.callouts, 1);
+        assert_eq!(stats.code_blocks, 1);
+        assert!(out_path.exists());
+
+        let out_bytes = fs::read(&out_path).unwrap();
+        let parsed = read_docx(&out_bytes).unwrap();
+        let has_placeholder = parsed.document.children.iter().any(|c| match c {
+            DocumentChild::Paragraph(p) => p.raw_text().contains("TEMPLATE_PLACEHOLDER"),
+            _ => false,
+        });
+        assert!(!has_placeholder, "Placeholder text from reference docx must be cleared");
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+}

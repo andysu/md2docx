@@ -135,3 +135,38 @@ pub fn render_template(
 
     Ok(rendered)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_split_front_matter_and_deep_merge() {
+        let md = "---\ntitle: Default\nclient:\n  name: Base\n  city: Kyiv\n---\n# {{ title }}\n{{ client.name }}";
+        let (mut base, body) = split_front_matter(md);
+        assert!(body.starts_with("# {{ title }}"));
+        let over: Value = serde_yaml::from_str("client:\n  name: Override").unwrap();
+        deep_merge(&mut base, &over);
+        assert_eq!(base["client"]["name"], "Override");
+        assert_eq!(base["client"]["city"], "Kyiv");
+    }
+
+    #[test]
+    fn test_set_nested_value_and_render_template() {
+        let tmp_dir = std::env::temp_dir().join(format!("md2docx_tpl_test_{}", std::process::id()));
+        fs::create_dir_all(&tmp_dir).unwrap();
+        let md_path = tmp_dir.join("tpl.md");
+        let yaml_path = tmp_dir.join("data.yaml");
+        let keep_path = tmp_dir.join("out.md");
+
+        fs::write(&md_path, "---\ntitle: Init\n---\n{{ title }} - {{ client.name }}").unwrap();
+        fs::write(&yaml_path, "client:\n  name: YAML_Name\n").unwrap();
+
+        let vars = vec!["client.name=CLI_Name".to_string()];
+        let rendered = render_template(&md_path, &[yaml_path], &vars, Some(&keep_path), false).unwrap();
+        assert_eq!(rendered.trim(), "Init - CLI_Name");
+        assert!(keep_path.exists());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+}
