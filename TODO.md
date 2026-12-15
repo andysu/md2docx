@@ -66,6 +66,11 @@
   - План: (1) Додати `dist/` до `.gitignore`; (2) Створити `build_all.sh` (`macos`, `linux`, `windows`, `all`, `--help`, `SHA256SUMS.txt`, опціональний UPX); (3) Перевірити `./build_all.sh --help` та `./build_all.sh macos`; (4) Оновити `README.md` і `TODO.md`, commit + push.
   - Перевірка: `./build_all.sh --help`, `./build_all.sh all` (`dist/md2docx-macos-x86_64`, `dist/SHA256SUMS.txt`), `./dist/md2docx-macos-x86_64 --help`.
 
+## Завдання 17: Percent-декодування локальних шляхів зображень у Rust (`%20` тощо)
+- [ ] 17.1. Додати percent-декодування шляхів зображень у `src/converter.rs` та `src/typst_backend.rs`, покрити тестами та перезібрати бінарник
+  - Погоджено: 2026-12-15
+  - План: (1) Додати спільний хелпер `decode_percent_path`; (2) Застосувати fallback на декодований шлях у `TypstWorld::file` та `converter.rs`; (3) Додати unit-тести, прогнати `cargo test`, перезібрати `./build_all.sh macos` і перевірити `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf`.
+
 ## Завдання 8: Нативна автономна генерація PDF у Rust CLI (md2docx)
 - [x] 8.1. Підключення genpdf та image до Cargo.toml
 - [x] 8.2. Розробка модуля `src/pdf_converter.rs` (формат A4, поля, підтримка шрифтів, мапінг Markdown: заголовки, абзаци, таблиці, зображення, кодові блоки)
