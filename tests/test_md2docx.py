@@ -70,6 +70,40 @@ class TestMd2DocxPython(unittest.TestCase):
                     reference_docx=tmp_path / "missing.docx",
                 )
 
+    @unittest.skipUnless(HAS_DEPS, "Потрібні залежності з requirements.txt (python-docx, pyyaml, jinja2, markdown-it-py)")
+    def test_multipage_table_xml_properties(self):
+        import xml.etree.ElementTree as ET
+        import zipfile
+
+        mod = _load_md2docx()
+        lines = ["| Колонка A | Колонка B |", "|---|---|"]
+        for i in range(1, 31):
+            lines.append(f"| Рядок {i} | Значення {i} |")
+        md_text = "\n".join(lines) + "\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            md_path = tmp_path / "table.md"
+            out_path = tmp_path / "table.docx"
+            md_path.write_text(md_text, encoding="utf-8")
+
+            mod.convert(md_path, [], {}, out_path)
+            with zipfile.ZipFile(out_path) as zf:
+                xml_bytes = zf.read("word/document.xml")
+
+            ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+            root = ET.fromstring(xml_bytes)
+            rows = root.findall(".//w:tbl/w:tr", ns)
+            self.assertEqual(len(rows), 31)
+            for idx, tr in enumerate(rows):
+                tr_pr = tr.find("w:trPr", ns)
+                self.assertIsNotNone(tr_pr)
+                self.assertIsNotNone(tr_pr.find("w:cantSplit", ns))
+                if idx == 0:
+                    self.assertIsNotNone(tr_pr.find("w:tblHeader", ns))
+                else:
+                    self.assertIsNone(tr_pr.find("w:tblHeader", ns))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -278,7 +278,7 @@ pub fn convert_markdown_to_docx(
             Event::End(TagEnd::TableHead) => {
                 is_header_row = false;
                 if !current_row.is_empty() {
-                    table_rows.push(TableRow::new(current_row.clone()));
+                    table_rows.push(TableRow::new(current_row.clone()).cant_split());
                     current_row.clear();
                 }
             }
@@ -287,7 +287,7 @@ pub fn convert_markdown_to_docx(
             }
             Event::End(TagEnd::TableRow) => {
                 if !current_row.is_empty() {
-                    table_rows.push(TableRow::new(current_row.clone()));
+                    table_rows.push(TableRow::new(current_row.clone()).cant_split());
                     current_row.clear();
                 }
             }
@@ -378,7 +378,9 @@ pub fn convert_markdown_to_docx(
     let mut file = fs::File::create(output_path)
         .map_err(|e| format!("Не вдалося створити {}: {}", output_path.display(), e))?;
 
-    doc.build()
+    let mut xml_docx = doc.build();
+    xml_docx.document = inject_tbl_header(xml_docx.document);
+    xml_docx
         .pack(&mut file)
         .map_err(|e| format!("Помилка генерації DOCX: {}", e))?;
 
@@ -389,6 +391,48 @@ pub fn convert_markdown_to_docx(
     }
 
     Ok(stats)
+}
+
+fn inject_tbl_header(document_xml: Vec<u8>) -> Vec<u8> {
+    let Ok(xml_str) = String::from_utf8(document_xml.clone()) else {
+        return document_xml;
+    };
+    let mut out = String::with_capacity(xml_str.len() + 256);
+    let mut rest = xml_str.as_str();
+
+    while let Some(tr_start) = rest.find("<w:tr") {
+        let after_tag = rest[tr_start + 5..].chars().next();
+        if !matches!(after_tag, Some('>') | Some(' ')) {
+            out.push_str(&rest[..tr_start + 5]);
+            rest = &rest[tr_start + 5..];
+            continue;
+        }
+        out.push_str(&rest[..tr_start]);
+        rest = &rest[tr_start..];
+        if let Some(tr_end) = rest.find("</w:tr>") {
+            let row_end = tr_end + "</w:tr>".len();
+            let row_xml = &rest[..row_end];
+            if row_xml.contains("w:cantSplit")
+                && row_xml.contains("w:fill=\"E7E7E7\"")
+                && !row_xml.contains("w:tblHeader")
+            {
+                if let Some(pos) = row_xml.find("</w:trPr>") {
+                    out.push_str(&row_xml[..pos]);
+                    out.push_str("<w:tblHeader />");
+                    out.push_str(&row_xml[pos..]);
+                } else {
+                    out.push_str(row_xml);
+                }
+            } else {
+                out.push_str(row_xml);
+            }
+            rest = &rest[row_end..];
+        } else {
+            break;
+        }
+    }
+    out.push_str(rest);
+    out.into_bytes()
 }
 
 fn render_code_block_box(doc: Docx, code: &str, lang: &str) -> Docx {
@@ -578,6 +622,31 @@ mod tests {
             _ => false,
         });
         assert!(!has_placeholder, "Placeholder text from reference docx must be cleared");
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_multipage_table_cant_split_and_tbl_header() {
+        let mut rows = String::from("| Колонка 1 | Колонка 2 |\n|---|---|\n");
+        for i in 1..=30 {
+            rows.push_str(&format!("| Рядок {} | Значення {} |\n", i, i * 10));
+        }
+        let tmp_dir = std::env::temp_dir().join(format!("md2docx_tbl_test_{}", std::process::id()));
+        fs::create_dir_all(&tmp_dir).unwrap();
+        let out_path = tmp_dir.join("multipage_table.docx");
+
+        let stats = convert_markdown_to_docx(&rows, &out_path, Some(&tmp_dir), None, false).unwrap();
+        assert_eq!(stats.tables, 1);
+
+        let xml_out = std::process::Command::new("unzip")
+            .args(["-p", out_path.to_str().unwrap(), "word/document.xml"])
+            .output()
+            .expect("unzip must be available to inspect word/document.xml");
+        assert!(xml_out.status.success(), "Failed to extract word/document.xml");
+        let doc_xml = String::from_utf8(xml_out.stdout).unwrap();
+        assert_eq!(doc_xml.matches("w:cantSplit").count(), 31, "All 31 table rows must have w:cantSplit");
+        assert_eq!(doc_xml.matches("w:tblHeader").count(), 1, "Only the header row must have w:tblHeader");
 
         let _ = fs::remove_dir_all(&tmp_dir);
     }

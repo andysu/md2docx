@@ -1729,7 +1729,12 @@ def _render_table(doc_or_cell, node: Table, warnings: BuildWarning) -> None:
     }
 
     for row in node.rows:
-        row_cells = table.add_row().cells
+        docx_row = table.add_row()
+        trPr = docx_row._tr.get_or_add_trPr()
+        trPr.append(OxmlElement("w:cantSplit"))
+        if row.is_header:
+            trPr.append(OxmlElement("w:tblHeader"))
+        row_cells = docx_row.cells
         for i, cell in enumerate(row.cells):
             if i >= n_cols:
                 continue
