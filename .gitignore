@@ -1,6 +1,7 @@
 target/
 __pycache__/
 *.py[cod]
+.venv/
 *.docx
 *.pdf
 .cache/

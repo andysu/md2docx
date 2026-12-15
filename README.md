@@ -43,6 +43,11 @@ cargo build --release
 
 ### 2. Python скрипт
 ```bash
+# Автоматичне створення .venv, встановлення залежностей і прогін тестів:
+./setup_py.sh
+.venv/bin/python md2docx.py --help
+
+# Або вручну:
 pip install -r requirements.txt
 python3 md2docx.py --help
 # Автономна генерація PDF (ReportLab) із захистом паролем:

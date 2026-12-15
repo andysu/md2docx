@@ -1,5 +1,6 @@
 import importlib.util
 import py_compile
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,8 +26,11 @@ HAS_DEPS = _has_python_deps()
 
 
 def _load_md2docx():
+    if "md2docx" in sys.modules:
+        return sys.modules["md2docx"]
     spec = importlib.util.spec_from_file_location("md2docx", MD2DOCX_PY)
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
     return mod
 

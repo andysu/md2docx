@@ -55,9 +55,10 @@
   - Перевірка: `python3 -m unittest discover -s tests -v`, `cargo test` (9 passed, 0 failed), смоук-тест `reportlab` + `RobotoFlex.ttf` + `StandardEncryption`.
 
 ## Завдання 15: Скрипт налаштування Python-середовища (`setup_py.sh`)
-- [ ] 15.1. Додати `.venv/` у `.gitignore`, створити `setup_py.sh` (створення `.venv`, встановлення `requirements.txt`, перевірка `--help` і тестів) та оновити `README.md`
+- [x] 15.1. Додати `.venv/` у `.gitignore`, створити `setup_py.sh` (створення `.venv`, встановлення `requirements.txt`, перевірка `--help` і тестів) та оновити `README.md`
   - Погоджено: 2026-12-15
   - План: (1) Додати `.venv/` до `.gitignore`; (2) Створити `setup_py.sh` (`python3 -m venv --clear .venv`, `pip install -r requirements.txt`, `--help`, `unittest`); (3) Запустити `./setup_py.sh` і переконатися, що всі 4 тести проходять; (4) Оновити `README.md` і `TODO.md`, commit + push.
+  - Перевірка: `./setup_py.sh`, `.venv/bin/python -m unittest discover -s tests -v` (4 passed, 0 skipped, 0 failed).
 
 ## Завдання 8: Нативна автономна генерація PDF у Rust CLI (md2docx)
 - [x] 8.1. Підключення genpdf та image до Cargo.toml
