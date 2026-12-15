@@ -1214,6 +1214,330 @@ def build_docx(document: Document, output_path: Path, reference_docx: Path | Non
     return warnings
 
 
+# ============================================================
+# Автономна генерація PDF (ReportLab, без LibreOffice / MS Office)
+# ============================================================
+
+def _register_pdf_font() -> str:
+    """Реєструє Unicode/кириличний шрифт для ReportLab PDF і повертає його назву."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    font_name = "MD2DocxSans"
+    if font_name in pdfmetrics.getRegisteredFontNames():
+        return font_name
+
+    candidates = [
+        Path(__file__).resolve().parent / "assets" / "fonts" / "RobotoFlex.ttf",
+        Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf"),
+        Path("/Library/Fonts/Arial.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/dejavu/DejaVuSans.ttf"),
+    ]
+    for path in candidates:
+        if path.is_file():
+            try:
+                pdfmetrics.registerFont(TTFont(font_name, str(path)))
+                return font_name
+            except Exception:
+                continue
+    return "Helvetica"
+
+
+def _pdf_escape(text: str) -> str:
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
+def _inline_to_rl_markup(nodes: list[Node], warnings: BuildWarning) -> str:
+    parts: list[str] = []
+    for n in nodes:
+        if isinstance(n, Text):
+            parts.append(_pdf_escape(n.value))
+        elif isinstance(n, Bold):
+            parts.append(f"<b>{_inline_to_rl_markup(n.children, warnings)}</b>")
+        elif isinstance(n, Italic):
+            parts.append(f"<i>{_inline_to_rl_markup(n.children, warnings)}</i>")
+        elif isinstance(n, Strikethrough):
+            parts.append(f"<strike>{_inline_to_rl_markup(n.children, warnings)}</strike>")
+        elif isinstance(n, InlineCode):
+            parts.append(f"<font name='Courier' backColor='#F1F5F9'>{_pdf_escape(n.value)}</font>")
+        elif isinstance(n, LineBreak):
+            parts.append("<br/>" if n.hard else " ")
+        elif isinstance(n, Link):
+            label = _inline_to_rl_markup(n.children, warnings) or _pdf_escape(n.url)
+            parts.append(f"<a href='{_pdf_escape(n.url)}' color='#0066CC'><u>{label}</u></a>")
+        elif isinstance(n, AutoLink):
+            parts.append(f"<a href='{_pdf_escape(n.url)}' color='#0066CC'><u>{_pdf_escape(n.url)}</u></a>")
+        elif isinstance(n, InlineMath):
+            parts.append(f"<i>{_pdf_escape(n.latex)}</i>")
+        elif isinstance(n, FootnoteRef):
+            parts.append(f"<super>[{_pdf_escape(n.identifier)}]</super>")
+        elif isinstance(n, InlineImage):
+            parts.append(f"<i>[{_pdf_escape(n.alt or n.src)}]</i>")
+        elif isinstance(n, RawInlineHTML):
+            parts.append(_pdf_escape(n.html))
+    return "".join(parts)
+
+
+def build_pdf(document: Document, output_path: Path, pin: str | None = None) -> BuildWarning:
+    """Автономна генерація PDF з AST-дерева через ReportLab (без зовнішніх офісних пакетів)."""
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.pdfencrypt import StandardEncryption
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+        from reportlab.lib.units import mm
+        from reportlab.platypus import (
+            HRFlowable,
+            Image as RLImage,
+            Paragraph as RLParagraph,
+            SimpleDocTemplate,
+            Spacer,
+            Table as RLTable,
+            TableStyle,
+        )
+    except ImportError as exc:
+        raise RuntimeError(
+            "Для автономної генерації PDF потрібен пакет reportlab (pip install reportlab)."
+        ) from exc
+
+    warnings = BuildWarning()
+    font_name = _register_pdf_font()
+    base_styles = getSampleStyleSheet()
+
+    body_style = ParagraphStyle(
+        "MD2Body",
+        parent=base_styles["Normal"],
+        fontName=font_name,
+        fontSize=10.5,
+        leading=14.5,
+        spaceAfter=6,
+        textColor=colors.HexColor("#1E293B"),
+    )
+    heading_styles = {
+        lvl: ParagraphStyle(
+            f"MD2H{lvl}",
+            parent=body_style,
+            fontName=font_name,
+            fontSize=max(11.5, 21 - (lvl - 1) * 2.2),
+            leading=max(15, 25 - (lvl - 1) * 2.5),
+            spaceBefore=10 if lvl <= 2 else 7,
+            spaceAfter=5,
+            textColor=colors.HexColor("#0F172A"),
+        )
+        for lvl in range(1, 7)
+    }
+    code_style = ParagraphStyle(
+        "MD2Code",
+        parent=body_style,
+        fontName="Courier",
+        fontSize=8.5,
+        leading=11.5,
+        spaceAfter=0,
+        textColor=colors.HexColor("#1E293B"),
+    )
+
+    content_width = A4[0] - 36 * mm
+
+    def _render_pdf_blocks(nodes: list[Node], story: list, indent: float = 0.0) -> None:
+        for node in nodes:
+            if isinstance(node, Heading):
+                markup = f"<b>{_inline_to_rl_markup(node.children, warnings)}</b>"
+                st = heading_styles.get(node.level, heading_styles[6])
+                story.append(RLParagraph(markup, st))
+            elif isinstance(node, Paragraph):
+                markup = _inline_to_rl_markup(node.children, warnings)
+                if markup.strip():
+                    st = body_style if indent == 0 else ParagraphStyle(
+                        "MD2Indent", parent=body_style, leftIndent=indent
+                    )
+                    story.append(RLParagraph(markup, st))
+            elif isinstance(node, ThematicBreak):
+                story.append(Spacer(1, 4))
+                story.append(HRFlowable(width="100%", thickness=0.75, color=colors.HexColor("#CBD5E1")))
+                story.append(Spacer(1, 6))
+            elif isinstance(node, CodeBlock):
+                rows = []
+                if node.language:
+                    lang_style = ParagraphStyle(
+                        "MD2CodeLang", parent=code_style, fontSize=7.5, alignment=TA_RIGHT,
+                        textColor=colors.HexColor("#64748B"),
+                    )
+                    rows.append([RLParagraph(_pdf_escape(node.language.upper()), lang_style)])
+                code_lines = node.code.splitlines() or [""]
+                body_html = "<br/>".join(_pdf_escape(ln).replace(" ", "&nbsp;") or "&nbsp;" for ln in code_lines)
+                rows.append([RLParagraph(body_html, code_style)])
+                tbl = RLTable(rows, colWidths=[content_width - indent])
+                tbl.setStyle(TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+                    ("LINEBEFORE", (0, 0), (0, -1), 2.5, colors.HexColor("#94A3B8")),
+                    ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ]))
+                story.append(tbl)
+                story.append(Spacer(1, 6))
+            elif isinstance(node, MathBlock):
+                math_style = ParagraphStyle(
+                    "MD2Math", parent=body_style, alignment=TA_CENTER,
+                    fontName="Courier", fontSize=10, spaceBefore=4, spaceAfter=6,
+                )
+                story.append(RLParagraph(f"<i>{_pdf_escape(node.latex)}</i>", math_style))
+            elif isinstance(node, Callout):
+                meta = CALLOUT_META.get(node.alert_type, CALLOUT_META["NOTE"])
+                inner: list = [
+                    RLParagraph(
+                        f"<b>{_pdf_escape(meta['label'])}</b>",
+                        ParagraphStyle(
+                            "MD2CalloutTitle", parent=body_style, fontSize=9.5, spaceAfter=3,
+                            textColor=colors.HexColor(f"#{meta['border_color']}"),
+                        ),
+                    )
+                ]
+                _render_pdf_blocks(node.children, inner, indent=0.0)
+                tbl = RLTable([[inner]], colWidths=[content_width - indent])
+                tbl.setStyle(TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor(f"#{meta['bg_color']}")),
+                    ("LINEBEFORE", (0, 0), (0, -1), 3.0, colors.HexColor(f"#{meta['border_color']}")),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ]))
+                story.append(tbl)
+                story.append(Spacer(1, 6))
+            elif isinstance(node, Blockquote):
+                inner_bq: list = []
+                _render_pdf_blocks(node.children, inner_bq, indent=0.0)
+                if inner_bq:
+                    tbl = RLTable([[inner_bq]], colWidths=[content_width - indent])
+                    tbl.setStyle(TableStyle([
+                        ("LINEBEFORE", (0, 0), (0, -1), 2.0, colors.HexColor("#94A3B8")),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                        ("TOPPADDING", (0, 0), (-1, -1), 2),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                    ]))
+                    story.append(tbl)
+                    story.append(Spacer(1, 4))
+            elif isinstance(node, List):
+                for idx, item in enumerate(node.items, start=node.start):
+                    prefix = f"{idx}." if node.ordered else "•"
+                    if item.checked is True:
+                        prefix = "[x]"
+                    elif item.checked is False:
+                        prefix = "[ ]"
+                    first_done = False
+                    for child in item.children:
+                        if isinstance(child, Paragraph) and not first_done:
+                            markup = f"<b>{_pdf_escape(prefix)}</b> {_inline_to_rl_markup(child.children, warnings)}"
+                            st = ParagraphStyle("MD2Li", parent=body_style, leftIndent=indent + 14)
+                            story.append(RLParagraph(markup, st))
+                            first_done = True
+                        else:
+                            _render_pdf_blocks([child], story, indent=indent + 14)
+            elif isinstance(node, Table) and node.rows:
+                n_cols = max(len(r.cells) for r in node.rows)
+                col_w = (content_width - indent) / max(1, n_cols)
+                tbl_data = []
+                header_rows = 0
+                align_rl = {"left": TA_LEFT, "center": TA_CENTER, "right": TA_RIGHT}
+                for r in node.rows:
+                    if r.is_header:
+                        header_rows += 1
+                    row_cells = []
+                    for i in range(n_cols):
+                        if i < len(r.cells):
+                            cell = r.cells[i]
+                            txt = _inline_to_rl_markup(cell.children, warnings)
+                            if r.is_header:
+                                txt = f"<b>{txt}</b>"
+                            c_style = ParagraphStyle(
+                                "MD2Cell", parent=body_style, fontSize=9.5, leading=12.5, spaceAfter=0,
+                                alignment=align_rl.get(cell.align or "left", TA_LEFT),
+                            )
+                            row_cells.append(RLParagraph(txt, c_style))
+                        else:
+                            row_cells.append(RLParagraph("", body_style))
+                    tbl_data.append(row_cells)
+                tbl = RLTable(tbl_data, colWidths=[col_w] * n_cols, repeatRows=1 if header_rows else 0)
+                style_cmds = [
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]
+                if header_rows:
+                    style_cmds.append(("BACKGROUND", (0, 0), (-1, header_rows - 1), colors.HexColor("#E7E7E7")))
+                tbl.setStyle(TableStyle(style_cmds))
+                story.append(tbl)
+                story.append(Spacer(1, 6))
+            elif isinstance(node, Image):
+                local_path = _get_local_image_path(node.src, node.resolved_path, warnings)
+                if local_path is not None and local_path.exists():
+                    try:
+                        with PILImage.open(local_path) as im:
+                            w_px, h_px = im.size
+                        ratio = min(1.0, (content_width - indent) / max(1, w_px))
+                        story.append(RLImage(str(local_path), width=w_px * ratio, height=h_px * ratio))
+                        story.append(Spacer(1, 6))
+                    except Exception as exc:
+                        warnings.add(f"Не вдалося вставити зображення {local_path}: {exc}")
+                else:
+                    story.append(RLParagraph(f"<i>[зображення недоступне: {_pdf_escape(node.src)}]</i>", body_style))
+            elif isinstance(node, MermaidDiagram):
+                img_path = _get_or_render_mermaid(node.code, warnings)
+                if img_path is not None and img_path.exists():
+                    try:
+                        with PILImage.open(img_path) as im:
+                            w_px, h_px = im.size
+                        ratio = min(1.0, (content_width - indent) / max(1, w_px))
+                        story.append(RLImage(str(img_path), width=w_px * ratio, height=h_px * ratio))
+                        story.append(Spacer(1, 6))
+                    except Exception as exc:
+                        warnings.add(f"Не вдалося вставити Mermaid PNG: {exc}")
+                else:
+                    story.append(RLParagraph(f"<i>[Mermaid діаграма: {_pdf_escape(node.alt)}]</i>", body_style))
+
+    story: list = []
+    _render_pdf_blocks(document.children, story)
+    if document.footnotes:
+        story.append(Spacer(1, 8))
+        story.append(HRFlowable(width="40%", thickness=0.5, color=colors.HexColor("#CBD5E1")))
+        for fn in document.footnotes:
+            story.append(RLParagraph(f"<b>[{_pdf_escape(fn.identifier)}]</b>", body_style))
+            _render_pdf_blocks(fn.children, story, indent=12)
+
+    def _draw_page_num(canvas, doc_obj):
+        canvas.saveState()
+        canvas.setFont(font_name, 8.5)
+        canvas.setFillColor(colors.HexColor("#64748B"))
+        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Сторінка {doc_obj.page}")
+        canvas.restoreState()
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    enc = StandardEncryption(pin, pin) if pin else None
+    pdf_doc = SimpleDocTemplate(
+        str(output_path),
+        pagesize=A4,
+        leftMargin=18 * mm,
+        rightMargin=18 * mm,
+        topMargin=18 * mm,
+        bottomMargin=18 * mm,
+        encrypt=enc,
+    )
+    pdf_doc.build(story, onFirstPage=_draw_page_num, onLaterPages=_draw_page_num)
+    return warnings
+
+
 def _set_default_font(doc, font_name: str) -> None:
     """Явно прописує шрифт стилю Normal замість того, щоб лишати його
     успадкованим від docDefaults.
@@ -2073,6 +2397,8 @@ def convert(
     output_path: Path,
     keep_md_path: Path | None = None,
     reference_docx: Path | None = None,
+    generate_pdf: bool = False,
+    pdf_pin: str | None = None,
 ) -> list[str]:
     """Повний прогін: MD-шаблон (+дані) -> заповнений MD -> AST -> DOCX.
     Повертає список попереджень (нефатальні проблеми конвертації)."""
@@ -2103,7 +2429,14 @@ def convert(
         raise FileNotFoundError(f"Reference DOCX шаблон не знайдено: {reference_docx}")
 
     document = parse_markdown(filled_text, source_path=template_path)
+    if output_path.suffix.lower() == ".pdf":
+        warnings = build_pdf(document, output_path, pin=pdf_pin)
+        return warnings.messages
+
     warnings = build_docx(document, output_path, reference_docx=reference_docx)
+    if generate_pdf:
+        pdf_warnings = build_pdf(document, output_path.with_suffix(".pdf"), pin=pdf_pin)
+        warnings.messages.extend(pdf_warnings.messages)
     return warnings.messages
 
 
@@ -2295,6 +2628,14 @@ def main() -> None:
         help="власний .docx шаблон (стилі, колонтитули, поля) для оформлення вихідного документа",
     )
     parser_cli.add_argument(
+        "--pdf", action="store_true",
+        help="додатково згенерувати автономний PDF поруч із DOCX (або використовуйте -o output.pdf)",
+    )
+    parser_cli.add_argument(
+        "--pin", type=str, default=None,
+        help="пароль для шифрування вихідного PDF (опціонально)",
+    )
+    parser_cli.add_argument(
         "-v", "--verbose", action="store_true",
         help="детальний покроковий вивід виконання (verbose)",
     )
@@ -2320,6 +2661,8 @@ def main() -> None:
             args.output,
             args.keep_md,
             reference_docx=args.reference_doc,
+            generate_pdf=args.pdf,
+            pdf_pin=args.pin,
         )
     except (FileNotFoundError, ValueError, MissingVariableError) as exc:
         print(f"Помилка: {exc}", file=sys.stderr)

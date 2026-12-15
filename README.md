@@ -45,6 +45,8 @@ cargo build --release
 ```bash
 pip install -r requirements.txt
 python3 md2docx.py --help
+# Автономна генерація PDF (ReportLab) із захистом паролем:
+python3 md2docx.py document.md -o output.pdf --pin 1234
 ```
 
 ## Використання

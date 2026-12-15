@@ -104,6 +104,25 @@ class TestMd2DocxPython(unittest.TestCase):
                 else:
                     self.assertIsNone(tr_pr.find("w:tblHeader", ns))
 
+    @unittest.skipUnless(HAS_DEPS, "Потрібні залежності з requirements.txt")
+    def test_autonomous_pdf_and_pin_encryption(self):
+        mod = _load_md2docx()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pdf_out = tmp_path / "sample.pdf"
+            enc_pdf_out = tmp_path / "sample_pin.pdf"
+
+            mod.convert(SAMPLE_MD, [DATA_YAML], {}, pdf_out)
+            self.assertTrue(pdf_out.exists())
+            raw = pdf_out.read_bytes()
+            self.assertTrue(raw.startswith(b"%PDF-"))
+
+            mod.convert(SAMPLE_MD, [DATA_YAML], {}, enc_pdf_out, pdf_pin="1234")
+            self.assertTrue(enc_pdf_out.exists())
+            enc_raw = enc_pdf_out.read_bytes()
+            self.assertTrue(enc_raw.startswith(b"%PDF-"))
+            self.assertIn(b"/Encrypt", enc_raw)
+
 
 if __name__ == "__main__":
     unittest.main()
