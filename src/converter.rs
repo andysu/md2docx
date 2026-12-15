@@ -72,9 +72,24 @@ pub fn convert_markdown_to_docx(
     md_text: &str,
     output_path: &Path,
     source_dir: Option<&Path>,
+    reference_doc: Option<&Path>,
     verbose: bool,
 ) -> Result<ConvertStats, String> {
-    let mut doc = Docx::new();
+    let mut doc = if let Some(ref_path) = reference_doc {
+        if verbose {
+            println!("  [v] Завантаження reference DOCX шаблону: {}", ref_path.display());
+        }
+        let bytes = fs::read(ref_path).map_err(|e| {
+            format!("Не вдалося прочитати reference DOCX '{}': {}", ref_path.display(), e)
+        })?;
+        let mut ref_doc = read_docx(&bytes).map_err(|e| {
+            format!("Не вдалося розібрати reference DOCX '{}': {:?}", ref_path.display(), e)
+        })?;
+        ref_doc.document.children.clear();
+        ref_doc
+    } else {
+        Docx::new()
+    };
 
     let mut stats = ConvertStats {
         headings: 0,

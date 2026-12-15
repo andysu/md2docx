@@ -42,6 +42,10 @@ pub struct Cli {
     #[arg(long, value_name = "PATH")]
     pub keep_md: Option<PathBuf>,
 
+    /// Власний .docx шаблон (стилі, поля, колонтитули) для оформлення вихідного документа
+    #[arg(long, value_name = "PATH")]
+    pub reference_doc: Option<PathBuf>,
+
     /// Тільки перевірити документ і надрукувати звіт без збереження .docx
     #[arg(long)]
     pub check: bool,

@@ -71,6 +71,9 @@ md2docx template.md -o output.docx --data data.yaml
 # З перевизначенням окремих змінних
 md2docx template.md -o output.docx --data data.yaml --var client.name="ТОВ Світанок"
 
+# З використанням власного reference DOCX шаблону (стилі, поля, колонтитули)
+md2docx document.md -o output.docx --reference-doc template.docx
+
 # Діагностика без запису файлу
 md2docx document.md --check
 ```

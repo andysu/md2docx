@@ -15,9 +15,10 @@
 - [x] 5. Режим діагностики та аудиту документа (--check) без запису .docx
 
 ## Завдання 3: Подальший розвиток
-- [ ] 3.1. Підтримка власного reference docx шаблону через CLI параметр --reference-doc
+- [x] 3.1. Підтримка власного reference docx шаблону через CLI параметр --reference-doc
   - Погоджено: 2026-12-15
   - План: (1) Додати `--reference-doc` в `argparse` у `md2docx.py` та передати у `build_docx`; (2) Додати `--reference-doc` у `src/cli.rs`, `src/main.rs` і завантаження шаблону в `src/converter.rs`; (3) Перевірити конвертацію з `--reference-doc` і без нього в обох CLI.
+  - Перевірка: `cargo check`, `cargo run` з `--reference-doc` та перевірка виходу через `python-docx`, `python3 -m py_compile md2docx.py`.
 - [ ] 2. Підсвічування синтаксису коду через Pygments / syntect
 
 ## Завдання 6: Форматування багатосторінкових таблиць (tblHeader та cantSplit)

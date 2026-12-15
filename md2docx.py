@@ -2067,6 +2067,7 @@ def convert(
     cli_vars: dict,
     output_path: Path,
     keep_md_path: Path | None = None,
+    reference_docx: Path | None = None,
 ) -> list[str]:
     """Повний прогін: MD-шаблон (+дані) -> заповнений MD -> AST -> DOCX.
     Повертає список попереджень (нефатальні проблеми конвертації)."""
@@ -2093,8 +2094,11 @@ def convert(
         keep_md_path.parent.mkdir(parents=True, exist_ok=True)
         keep_md_path.write_text(filled_text, encoding="utf-8")
 
+    if reference_docx is not None and not reference_docx.is_file():
+        raise FileNotFoundError(f"Reference DOCX шаблон не знайдено: {reference_docx}")
+
     document = parse_markdown(filled_text, source_path=template_path)
-    warnings = build_docx(document, output_path)
+    warnings = build_docx(document, output_path, reference_docx=reference_docx)
     return warnings.messages
 
 
@@ -2282,6 +2286,10 @@ def main() -> None:
              "перевіряються через Pandoc у цьому режимі (для швидкості на великих файлах).",
     )
     parser_cli.add_argument(
+        "--reference-doc", type=Path, default=None,
+        help="власний .docx шаблон (стилі, колонтитули, поля) для оформлення вихідного документа",
+    )
+    parser_cli.add_argument(
         "-v", "--verbose", action="store_true",
         help="детальний покроковий вивід виконання (verbose)",
     )
@@ -2300,7 +2308,14 @@ def main() -> None:
             report = check_document(args.template, args.data, cli_vars)
             print(report)
             return
-        msgs = convert(args.template, args.data, cli_vars, args.output, args.keep_md)
+        msgs = convert(
+            args.template,
+            args.data,
+            cli_vars,
+            args.output,
+            args.keep_md,
+            reference_docx=args.reference_doc,
+        )
     except (FileNotFoundError, ValueError, MissingVariableError) as exc:
         print(f"Помилка: {exc}", file=sys.stderr)
         sys.exit(1)

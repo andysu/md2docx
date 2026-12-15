@@ -62,7 +62,13 @@ fn main() {
     if args.check {
         println!("=== Перевірка документа (Rust md2docx): {} ===", template_path.display());
         let dummy_out = PathBuf::from("/tmp/md2docx_dummy_check.docx");
-        match converter::convert_markdown_to_docx(&rendered_text, &dummy_out, template_path.parent(), args.verbose) {
+        match converter::convert_markdown_to_docx(
+            &rendered_text,
+            &dummy_out,
+            template_path.parent(),
+            args.reference_doc.as_deref(),
+            args.verbose,
+        ) {
             Ok(stats) => {
                 let _ = std::fs::remove_file(&dummy_out);
                 println!("  ✓ Синтаксис валідний");
@@ -117,7 +123,13 @@ fn main() {
             println!("Заповнений MD збережено: {}", keep.display());
         }
     } else {
-        match converter::convert_markdown_to_docx(&rendered_text, &output_path, template_path.parent(), args.verbose) {
+        match converter::convert_markdown_to_docx(
+            &rendered_text,
+            &output_path,
+            template_path.parent(),
+            args.reference_doc.as_deref(),
+            args.verbose,
+        ) {
             Ok(stats) => {
                 println!("Готово: {} (за {:?})", output_path.display(), start.elapsed());
                 if let Some(keep) = args.keep_md {
