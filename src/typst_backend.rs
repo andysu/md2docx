@@ -189,14 +189,24 @@ pub struct TypstStats {
     pub callouts: usize,
 }
 
+fn format_typst_image_call(path: &str, dims: Option<(u32, u32)>) -> String {
+    if let Some((w, h)) = dims {
+        if w > 0 && (h as u64) * 178 > (w as u64) * 235 {
+            return format!("#image(\"{}\", height: 235mm, fit: \"contain\")", path);
+        }
+    }
+    format!("#image(\"{}\", width: 100%)", path)
+}
+
 /// Перетворює Markdown в Typst документ
 pub fn markdown_to_typst(md_text: &str) -> (String, TypstStats) {
-    let (out, stats, _) = markdown_to_typst_with_mermaid(md_text, false);
+    let (out, stats, _) = markdown_to_typst_with_mermaid(md_text, None, false);
     (out, stats)
 }
 
 pub fn markdown_to_typst_with_mermaid(
     md_text: &str,
+    source_dir: Option<&Path>,
     verbose: bool,
 ) -> (String, TypstStats, HashMap<String, Vec<u8>>) {
     let normalized = normalize_status_icons(md_text);
@@ -382,14 +392,17 @@ pub fn markdown_to_typst_with_mermaid(
                 }
                 Tag::Image { dest_url, .. } => {
                     stats.images += 1;
+                    let resolved = crate::converter::resolve_local_path(source_dir, &dest_url);
+                    let dims = image::image_dimensions(&resolved).ok();
+                    let img_call = format_typst_image_call(&dest_url, dims);
                     let img_str = format!(
-                        "\n#block(width: 100%, breakable: false)[\n  #align(center)[\n    #image(\"{}\", width: 100%)\n  ]\n]\n\n",
-                        dest_url
+                        "\n#block(width: 100%, breakable: false)[\n  #align(center)[\n    {}\n  ]\n]\n\n",
+                        img_call
                     );
                     if in_blockquote {
                         blockquote_content.push_str(&img_str);
                     } else if in_table {
-                        current_cell.push_str(&format!("#image(\"{}\", width: 100%)", dest_url));
+                        current_cell.push_str(&img_call);
                     } else {
                         out.push_str(&img_str);
                     }
@@ -441,13 +454,16 @@ pub fn markdown_to_typst_with_mermaid(
                     in_code_block = false;
                     if code_lang.trim().eq_ignore_ascii_case("mermaid") {
                         if let Some(png_bytes) = crate::mermaid::render_mermaid(&code_block_content, verbose) {
+                            use image::GenericImageView;
+                            let dims = image::load_from_memory(&png_bytes).ok().map(|im| im.dimensions());
                             let key = format!("__mermaid_{}.png", mermaid_idx);
                             mermaid_idx += 1;
                             stats.images += 1;
                             mermaid_images.insert(key.clone(), png_bytes);
+                            let img_call = format_typst_image_call(&key, dims);
                             out.push_str(&format!(
-                                "\n#block(width: 100%, breakable: false)[\n  #align(center)[\n    #image(\"{}\", width: 100%)\n  ]\n]\n\n",
-                                key
+                                "\n#block(width: 100%, breakable: false)[\n  #align(center)[\n    {}\n  ]\n]\n\n",
+                                img_call
                             ));
                         } else {
                             out.push_str(&format!(
@@ -597,7 +613,7 @@ pub fn convert_markdown_to_pdf_typst(
     source_dir: Option<&Path>,
     verbose: bool,
 ) -> Result<TypstStats, String> {
-    let (typst_content, stats, mermaid_images) = markdown_to_typst_with_mermaid(md_text, verbose);
+    let (typst_content, stats, mermaid_images) = markdown_to_typst_with_mermaid(md_text, source_dir, verbose);
 
     if verbose {
         println!("  [v] Сгенеровано Typst-розмітку ({} байт)", typst_content.len());
@@ -713,5 +729,27 @@ mod tests {
         assert!(warned.output.is_ok(), "Mermaid virtual image compilation failed: {:?}", warned.output.err());
         let pdf_data = pdf(&warned.output.unwrap(), &PdfOptions::default()).unwrap();
         assert!(!pdf_data.is_empty());
+    }
+
+    #[test]
+    fn test_typst_tall_image_fits_a4() {
+        let tall_call = format_typst_image_call("__tall.png", Some((400, 1200)));
+        assert!(tall_call.contains("height: 235mm"), "Tall image must be height-constrained: {}", tall_call);
+        let wide_call = format_typst_image_call("__wide.png", Some((1200, 600)));
+        assert!(wide_call.contains("width: 100%"), "Wide image must use 100% width: {}", wide_call);
+
+        let tmp_dir = std::env::temp_dir().join(format!("md2docx_tall_img_{}", std::process::id()));
+        fs::create_dir_all(&tmp_dir).unwrap();
+        let img_path = tmp_dir.join("tall.png");
+        let img = image::RgbImage::from_pixel(400, 1200, image::Rgb([10, 80, 160]));
+        img.save(&img_path).unwrap();
+
+        let md = "![Tall](tall.png)\n";
+        let out_pdf = tmp_dir.join("tall.pdf");
+        let res = convert_markdown_to_pdf_typst(md, &out_pdf, Some(&tmp_dir), false);
+        assert!(res.is_ok(), "Tall image PDF failed: {:?}", res.err());
+        assert!(out_pdf.exists());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 }

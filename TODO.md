@@ -77,9 +77,15 @@
   - Погоджено: 2026-12-16
   - План: (1) У `markdown_to_typst` при `code_lang == "mermaid"` викликати `mermaid::render_mermaid` і зберігати PNG у `HashMap<String, Vec<u8>>`; (2) У `TypstWorld::file` віддавати байти з мапи; (3) Додати тест, прогнати `cargo test`, перезібрати `./build_all.sh macos` і перевірити `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf`.
   - Перевірка: `cargo test` (12 passed, 0 failed), `./build_all.sh macos`, конвертація `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf` (18 стор., 4 Mermaid + 6 фото).
-- [ ] 18.2. Адаптивне масштабування високих Mermaid-діаграм і зображень під висоту сторінки A4 (`height: 235mm, fit: "contain"`)
+- [x] 18.2. Адаптивне масштабування високих Mermaid-діаграм і зображень під висоту сторінки A4 (`height: 235mm, fit: "contain"`)
   - Погоджено: 2026-12-16
   - План: (1) За пропорціями `(w, h)` обирати `height: 235mm, fit: "contain"` для високих зображень (`h * 178 > w * 235`) і `width: 100%` для решти; (2) Додати тест, прогнати `cargo test`, перезібрати `./build_all.sh macos` і перевірити `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf`.
+  - Перевірка: `cargo test` (13 passed, 0 failed), `./build_all.sh macos`, конвертація `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf` (13 стор., PDF 1.4M).
+
+## Завдання 19: Виправлення верстки DOCX у `src/converter.rs` (таблиці, Mermaid, цитати, заголовки)
+- [ ] 19.1. Задати ширину таблиць/комірок (`9000 dxa`), пропорційне масштабування Mermaid, `Event::Code` у `render_blockquote` та форматування заголовків
+  - Погоджено: 2026-12-16
+  - План: (1) Ширина таблиць і комірок `9000 dxa`; (2) Хелпер `scale_image_emu` для Mermaid та `TagEnd::Image`; (3) `Event::Code` у `render_blockquote` і явний стиль ранів для `Heading1`–`Heading6`; (4) Unit-тести, `cargo test`, `./build_all.sh macos`, перевірка на `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md`.
 
 ## Завдання 8: Нативна автономна генерація PDF у Rust CLI (md2docx)
 - [x] 8.1. Підключення genpdf та image до Cargo.toml
