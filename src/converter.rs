@@ -110,6 +110,7 @@ pub fn convert_markdown_to_docx(
     let parser = Parser::new_ext(md_text, options);
 
     let mut current_paragraph: Option<Paragraph> = None;
+    let mut heading_level: Option<u8> = None;
     let mut bold = false;
     let mut italic = false;
     let mut strike = false;
@@ -163,6 +164,7 @@ pub fn convert_markdown_to_docx(
                     HeadingLevel::H6 => 6,
                 };
                 stats.headings += 1;
+                heading_level = Some(lvl_num);
                 current_paragraph = Some(
                     Paragraph::new()
                         .style(&format!("Heading{}", lvl_num))
@@ -170,6 +172,7 @@ pub fn convert_markdown_to_docx(
                 );
             }
             Event::End(TagEnd::Heading(_)) => {
+                heading_level = None;
                 if let Some(p) = current_paragraph.take() {
                     doc = doc.add_paragraph(p);
                 }
@@ -199,27 +202,16 @@ pub fn convert_markdown_to_docx(
                     let img_path = resolve_local_path(source_dir, &image_url);
                     if img_path.exists() {
                         if let Ok(bytes) = std::fs::read(&img_path) {
-                            if let Ok(dyn_img) = image::load_from_memory(&bytes) {
-                                use image::GenericImageView;
-                                let (w, h) = dyn_img.dimensions();
-                                let max_w_emu = 5_760_000u32;
-                                let (w_emu, h_emu) = if w > 0 {
-                                    let calc_w = max_w_emu;
-                                    let calc_h = (h as u64 * max_w_emu as u64 / w as u64) as u32;
-                                    (calc_w, calc_h)
-                                } else {
-                                    (500 * 9525, 280 * 9525)
-                                };
-                                if verbose {
-                                    println!("  [v] Вбудовування зображення у DOCX: {}", img_path.display());
-                                }
-                                let pic = Pic::new(&bytes).size(w_emu, h_emu);
-                                let p = Paragraph::new()
-                                    .align(AlignmentType::Center)
-                                    .line_spacing(LineSpacing::new().before(140).after(140))
-                                    .add_run(Run::new().add_image(pic));
-                                doc = doc.add_paragraph(p);
+                            let (w_emu, h_emu) = scale_image_emu(&bytes);
+                            if verbose {
+                                println!("  [v] Вбудовування зображення у DOCX: {}", img_path.display());
                             }
+                            let pic = Pic::new(&bytes).size(w_emu, h_emu);
+                            let p = Paragraph::new()
+                                .align(AlignmentType::Center)
+                                .line_spacing(LineSpacing::new().before(140).after(140))
+                                .add_run(Run::new().add_image(pic));
+                            doc = doc.add_paragraph(p);
                         }
                     } else if verbose {
                         eprintln!("  [!] Зображення для DOCX не знайдено: {}", img_path.display());
@@ -241,7 +233,8 @@ pub fn convert_markdown_to_docx(
                 if lang_clean == "mermaid" {
                     stats.mermaid_diagrams += 1;
                     if let Some(png_bytes) = crate::mermaid::render_mermaid(&code_content, verbose) {
-                        let pic = Pic::new(&png_bytes).size(500 * 9525, 280 * 9525);
+                        let (w_emu, h_emu) = scale_image_emu(&png_bytes);
+                        let pic = Pic::new(&png_bytes).size(w_emu, h_emu);
                         let p = Paragraph::new()
                             .align(AlignmentType::Center)
                             .line_spacing(LineSpacing::new().before(120).after(120))
@@ -261,7 +254,11 @@ pub fn convert_markdown_to_docx(
             }
             Event::End(TagEnd::Table) => {
                 if !table_rows.is_empty() {
+                    let max_cols = table_rows.iter().map(|r| r.cells.len()).max().unwrap_or(1).max(1);
+                    let col_w = 9000usize / max_cols;
                     let tbl = Table::new(table_rows.clone())
+                        .width(9000, WidthType::Dxa)
+                        .set_grid(vec![col_w; max_cols])
                         .margins(TableCellMargins::new().margin(100, 150, 100, 150));
                     doc = doc.add_table(tbl);
                 }
@@ -320,7 +317,16 @@ pub fn convert_markdown_to_docx(
                         paragraph_has_content = true;
                     }
                     let mut r = Run::new().add_text(txt.as_ref());
-                    if bold || is_header_row {
+                    if let Some(lvl) = heading_level {
+                        let half_pts = match lvl {
+                            1 => 36,
+                            2 => 30,
+                            3 => 26,
+                            4 => 22,
+                            _ => 20,
+                        };
+                        r = r.bold().size(half_pts).color("0F172A");
+                    } else if bold || is_header_row {
                         r = r.bold();
                     }
                     if italic {
@@ -387,6 +393,20 @@ pub fn convert_markdown_to_docx(
     }
 
     Ok(stats)
+}
+
+fn scale_image_emu(bytes: &[u8]) -> (u32, u32) {
+    if let Ok(dyn_img) = image::load_from_memory(bytes) {
+        use image::GenericImageView;
+        let (w, h) = dyn_img.dimensions();
+        if w > 0 && h > 0 {
+            let scale_w = 5_760_000_f64 / w as f64;
+            let scale_h = 7_560_000_f64 / h as f64;
+            let scale = scale_w.min(scale_h);
+            return ((w as f64 * scale) as u32, (h as f64 * scale) as u32);
+        }
+    }
+    (500 * 9525, 280 * 9525)
 }
 
 pub fn decode_percent_path(input: &str) -> String {
@@ -528,7 +548,9 @@ fn render_code_block_box(doc: Docx, code: &str, lang: &str) -> Docx {
         cell = cell.add_paragraph(p_line);
     }
 
-    let table = Table::new(vec![TableRow::new(vec![cell])])
+    let table = Table::new(vec![TableRow::new(vec![cell.width(9000, WidthType::Dxa)])])
+        .width(9000, WidthType::Dxa)
+        .set_grid(vec![9000])
         .margins(TableCellMargins::new().margin(120, 180, 120, 180));
     doc.add_table(table)
 }
@@ -602,6 +624,14 @@ fn render_blockquote(
                         current_p = current_p.add_run(Run::new().add_text(text_to_add));
                     }
                 }
+                Event::Code(c) => {
+                    current_p = current_p.add_run(
+                        Run::new()
+                            .add_text(c.as_ref())
+                            .fonts(RunFonts::new().ascii("Consolas").hi_ansi("Consolas"))
+                            .size(19),
+                    );
+                }
                 Event::End(TagEnd::Paragraph) => {
                     inner_cell = inner_cell.add_paragraph(current_p);
                     current_p = Paragraph::new().line_spacing(LineSpacing::new().before(20).after(40));
@@ -613,7 +643,9 @@ fn render_blockquote(
             inner_cell = inner_cell.add_paragraph(current_p);
         }
 
-        let table = Table::new(vec![TableRow::new(vec![inner_cell])])
+        let table = Table::new(vec![TableRow::new(vec![inner_cell.width(9000, WidthType::Dxa)])])
+            .width(9000, WidthType::Dxa)
+            .set_grid(vec![9000])
             .margins(TableCellMargins::new().margin(140, 200, 140, 200));
         *doc = doc.clone().add_table(table);
     } else {
@@ -621,8 +653,19 @@ fn render_blockquote(
             .indent(Some(360), None, None, None)
             .line_spacing(LineSpacing::new().before(40).after(40));
         for ev in events {
-            if let Event::Text(t) = ev {
-                p = p.add_run(Run::new().add_text(t.as_ref()).italic());
+            match ev {
+                Event::Text(t) => {
+                    p = p.add_run(Run::new().add_text(t.as_ref()).italic());
+                }
+                Event::Code(c) => {
+                    p = p.add_run(
+                        Run::new()
+                            .add_text(c.as_ref())
+                            .fonts(RunFonts::new().ascii("Consolas").hi_ansi("Consolas"))
+                            .size(19),
+                    );
+                }
+                _ => {}
             }
         }
         *doc = doc.clone().add_paragraph(p);
@@ -705,6 +748,35 @@ mod tests {
 
         let resolved = resolve_local_path(Some(&tmp_dir), "photo/File%208.png");
         assert_eq!(resolved, real_file);
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_docx_table_width_blockquote_code_and_scale_image() {
+        let mut tall_png = Vec::new();
+        {
+            let img = image::RgbImage::from_pixel(400, 1200, image::Rgb([10, 20, 30]));
+            image::DynamicImage::ImageRgb8(img)
+                .write_to(&mut std::io::Cursor::new(&mut tall_png), image::ImageOutputFormat::Png)
+                .unwrap();
+        }
+        let (w_emu, h_emu) = scale_image_emu(&tall_png);
+        assert!(h_emu <= 7_560_000 && w_emu < 5_760_000, "Tall image must scale by height: {}x{}", w_emu, h_emu);
+
+        let tmp_dir = std::env::temp_dir().join(format!("md2docx_layout_test_{}", std::process::id()));
+        fs::create_dir_all(&tmp_dir).unwrap();
+        let out_path = tmp_dir.join("layout.docx");
+        let md = "# Заголовок 1\n\n> Цитата з `BMS` кодом\n\n| Код | Опис |\n|---|---|\n| A | Тест |\n";
+        convert_markdown_to_docx(md, &out_path, Some(&tmp_dir), None, false).unwrap();
+
+        let xml_out = std::process::Command::new("unzip")
+            .args(["-p", out_path.to_str().unwrap(), "word/document.xml"])
+            .output()
+            .unwrap();
+        let doc_xml = String::from_utf8(xml_out.stdout).unwrap();
+        assert!(doc_xml.contains("w:tblW w:w=\"9000\""), "Table width must be 9000 dxa");
+        assert!(doc_xml.contains("BMS"), "Inline code inside blockquote must be preserved");
 
         let _ = fs::remove_dir_all(&tmp_dir);
     }

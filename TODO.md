@@ -83,9 +83,10 @@
   - Перевірка: `cargo test` (13 passed, 0 failed), `./build_all.sh macos`, конвертація `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf` (13 стор., PDF 1.4M).
 
 ## Завдання 19: Виправлення верстки DOCX у `src/converter.rs` (таблиці, Mermaid, цитати, заголовки)
-- [ ] 19.1. Задати ширину таблиць/комірок (`9000 dxa`), пропорційне масштабування Mermaid, `Event::Code` у `render_blockquote` та форматування заголовків
+- [x] 19.1. Задати ширину таблиць/комірок (`9000 dxa`), пропорційне масштабування Mermaid, `Event::Code` у `render_blockquote` та форматування заголовків
   - Погоджено: 2026-12-16
   - План: (1) Ширина таблиць і комірок `9000 dxa`; (2) Хелпер `scale_image_emu` для Mermaid та `TagEnd::Image`; (3) `Event::Code` у `render_blockquote` і явний стиль ранів для `Heading1`–`Heading6`; (4) Unit-тести, `cargo test`, `./build_all.sh macos`, перевірка на `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md`.
+  - Перевірка: `cargo test` (14 passed, 0 failed), `./build_all.sh macos`, конвертація `ESS_RPT_40kW_60kWh_Wiring_Diagrams.md --pdf` (DOCX 8,5M, PDF 1,4M за 382ms).
 
 ## Завдання 8: Нативна автономна генерація PDF у Rust CLI (md2docx)
 - [x] 8.1. Підключення genpdf та image до Cargo.toml
