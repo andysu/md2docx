@@ -41,6 +41,11 @@ cargo build --release
 # Готовий бінарник: ./target/release/md2docx (~36 МБ)
 ```
 
+Кросплатформна збірка під macOS / Linux / Windows (результати в `./dist/` разом із `SHA256SUMS.txt`):
+```bash
+./build_all.sh all      # або: macos | linux | windows
+```
+
 ### 2. Python скрипт
 ```bash
 # Автоматичне створення .venv, встановлення залежностей і прогін тестів:

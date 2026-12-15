@@ -61,9 +61,10 @@
   - Перевірка: `./setup_py.sh`, `.venv/bin/python -m unittest discover -s tests -v` (4 passed, 0 skipped, 0 failed).
 
 ## Завдання 16: Кросплатформний скрипт збірки Rust (`build_all.sh`)
-- [ ] 16.1. Додати `dist/` у `.gitignore`, створити `build_all.sh` для Windows / Linux / macOS із генерацією `dist/SHA256SUMS.txt` та оновити `README.md`
+- [x] 16.1. Додати `dist/` у `.gitignore`, створити `build_all.sh` для Windows / Linux / macOS із генерацією `dist/SHA256SUMS.txt` та оновити `README.md`
   - Погоджено: 2026-12-15
   - План: (1) Додати `dist/` до `.gitignore`; (2) Створити `build_all.sh` (`macos`, `linux`, `windows`, `all`, `--help`, `SHA256SUMS.txt`, опціональний UPX); (3) Перевірити `./build_all.sh --help` та `./build_all.sh macos`; (4) Оновити `README.md` і `TODO.md`, commit + push.
+  - Перевірка: `./build_all.sh --help`, `./build_all.sh all` (`dist/md2docx-macos-x86_64`, `dist/SHA256SUMS.txt`), `./dist/md2docx-macos-x86_64 --help`.
 
 ## Завдання 8: Нативна автономна генерація PDF у Rust CLI (md2docx)
 - [x] 8.1. Підключення genpdf та image до Cargo.toml
