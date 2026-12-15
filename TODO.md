@@ -15,7 +15,9 @@
 - [x] 5. Режим діагностики та аудиту документа (--check) без запису .docx
 
 ## Завдання 3: Подальший розвиток
-- [ ] 1. Підтримка власного reference docx шаблону через CLI параметр --reference-doc
+- [ ] 3.1. Підтримка власного reference docx шаблону через CLI параметр --reference-doc
+  - Погоджено: 2026-12-15
+  - План: (1) Додати `--reference-doc` в `argparse` у `md2docx.py` та передати у `build_docx`; (2) Додати `--reference-doc` у `src/cli.rs`, `src/main.rs` і завантаження шаблону в `src/converter.rs`; (3) Перевірити конвертацію з `--reference-doc` і без нього в обох CLI.
 - [ ] 2. Підсвічування синтаксису коду через Pygments / syntect
 
 ## Завдання 6: Форматування багатосторінкових таблиць (tblHeader та cantSplit)
@@ -91,5 +93,13 @@
 - [x] 13.4. Збірка релізу через `build.sh` з UPX-компресією, перевірка рендерингу FINAL_REPORT.pdf
 - [x] 13.5. Оновлення клієнтського звіту на oracle2 та синхронізація з ~/Завантажене/report.pdf
   - Завершено 2026-11-24. Вбудовано офіційний варіативний шрифт Google Roboto Flex безпосередньо у бінарник через `include_bytes!`. Усі тексти, заголовки, таблиці та колонтитули тепер оформлені в єдиній сучасній типографіці Roboto Flex із резервним фолбеком для спецсимволів. Бінарник з упакованим шрифтом після UPX важить усього 11.38 МБ.
+
+## Завдання 14: Базові unit- та інтеграційні тести
+- [ ] 14.1. Виправити `test_image_events` у `src/pdf_converter.rs` (генерація тимчасового PNG замість жорсткого шляху) та додати unit-тести у `src/template.rs`, `src/converter.rs`, `src/mermaid.rs`
+  - Погоджено: 2026-12-15
+  - План: (1) Замінити жорсткий шлях у `src/pdf_converter.rs` на тимчасовий PNG у `std::env::temp_dir()`; (2) Додати unit-тести для `template.rs`, `converter.rs`, `mermaid.rs`; (3) Прогнати `cargo test`.
+- [ ] 14.2. Додати базові тести для `md2docx.py` у `tests/test_md2docx.py`
+  - Погоджено: 2026-12-15
+  - План: (1) Створити `tests/test_md2docx.py` (конвертація `examples/sample.md` + `examples/data.yaml`, `--check`, `--reference-doc`); (2) Прогнати `python3 -m unittest discover -s tests`.
 
 
